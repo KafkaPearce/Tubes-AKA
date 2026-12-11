@@ -7,23 +7,23 @@ matplotlib.use("Agg")
 from matplotlib.figure import Figure
 from flask import Flask, jsonify, request, send_file
 
-from main import DATASET_FILE, assign_stock_data, knapsack_iterative, knapsack_recursive, load_dataset, measure_time
+from main import iteratif, rekursif, loadDataset, ukurWaktu
 
 threading.stack_size(128 * 1024 * 1024)
 
 app = Flask(__name__)
-all_stocks = load_dataset(DATASET_FILE)
+all_stocks = loadDataset()
 images = {}
 latest = None
 
-algorithms = {"iterative": knapsack_iterative, "recursive": knapsack_recursive}
+algorithms = {"iterative": iteratif, "recursive": rekursif}
 
 
-def get_stocks(n):
-    return assign_stock_data([dict(s) for s in all_stocks[:n]], seed=42)
+def getStocks(n):
+    return all_stocks[:n]
 
 
-def create_chart(times, growth, algos):
+def createChart(times, growth, algos):
     colors = {"iterative": "blue", "recursive": "red"}
 
     fig = Figure(figsize=(11, 4.2))
@@ -70,22 +70,22 @@ def analyze():
     else:
         algos = [mode]
 
-    stocks = get_stocks(size)
+    stocks = getStocks(size)
     times = {}
     for a in algos:
-        (max_return, selected), times[a] = measure_time(algorithms[a], stocks, capacity)
+        (max_return, selected), times[a] = ukurWaktu(algorithms[a], stocks, capacity)
 
     growth = []
     for k in range(1, 6):
         n = max(1, size * k // 5)
-        subset = get_stocks(n)
+        subset = getStocks(n)
         row = {"n": n}
         for a in algos:
-            _, row[a] = measure_time(algorithms[a], subset, capacity)
+            _, row[a] = ukurWaktu(algorithms[a], subset, capacity)
         growth.append(row)
 
     image_id = uuid.uuid4().hex
-    images[image_id] = create_chart(times, growth, algos)
+    images[image_id] = createChart(times, growth, algos)
     latest = image_id
 
     selected_stocks = [stocks[i] for i in selected]

@@ -1,31 +1,60 @@
 import csv
+import math
+import os
 import sys
 import time
-import random
 
-DATASET_FILE = "symbols_valid_meta.csv"
+import kagglehub
 
-def load_dataset(filepath, limit=None):
+TRADING_DAYS = 252
+MAX_STOCKS = 1000
+
+
+def getDatasetPath():
+    return kagglehub.dataset_download("jacksoncrow/stock-market-dataset")
+
+
+def calculate_metrics(price_file):
+    with open(price_file, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))[-(TRADING_DAYS + 1):]
+
+    prices = [float(r["Adj Close"]) for r in rows if r["Adj Close"]]
+    if len(prices) < TRADING_DAYS + 1 or min(prices) <= 0:
+        return None
+
+    daily_returns = [prices[i] / prices[i - 1] - 1 for i in range(1, len(prices))]
+    mean = sum(daily_returns) / len(daily_returns)
+    variance = sum((r - mean) ** 2 for r in daily_returns) / (len(daily_returns) - 1)
+
+    volatility = math.sqrt(variance) * math.sqrt(TRADING_DAYS)
+    annual_return = prices[-1] / prices[0] - 1
+    return round(volatility, 2), round(annual_return, 2)
+
+
+def loadDataset(limit=MAX_STOCKS):
+    path = getDatasetPath()
     stocks = []
-    with open(filepath, newline="", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            symbol = (row.get("Symbol") or "").strip()
-            name = (row.get("Security Name") or "").strip()
-            if symbol:
-                stocks.append({"symbol": symbol, "name": name})
-            if limit is not None and len(stocks) >= limit:
+    with open(os.path.join(path, "symbols_valid_meta.csv"), newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if row["ETF"] == "Y":
+                continue
+            price_file = os.path.join(path, "stocks", row["Symbol"] + ".csv")
+            if not os.path.exists(price_file):
+                continue
+            metrics = calculate_metrics(price_file)
+            if metrics is None or metrics[0] <= 0:
+                continue
+            stocks.append({
+                "symbol": row["Symbol"],
+                "name": row["Security Name"].strip(),
+                "volatility": metrics[0],
+                "return": metrics[1],
+            })
+            if len(stocks) >= limit:
                 break
     return stocks
 
-def assign_stock_data(stocks, seed=42):
-    random.seed(seed)
-    for stock in stocks:
-        stock["volatility"] = round(random.uniform(0.1, 2.0), 2)
-        stock["return"] = round(random.uniform(0.05, 1.5), 2)
-    return stocks
-
-def knapsack_iterative(stocks, capacity):
+def iteratif(stocks, capacity):
     n = len(stocks)
     weights = [s["volatility"] for s in stocks]
     values = [s["return"] for s in stocks]
@@ -52,7 +81,7 @@ def knapsack_iterative(stocks, capacity):
 
     return dp[n][W], selected
 
-def knapsack_recursive(stocks, capacity):
+def rekursif(stocks, capacity):
     n = len(stocks)
     weights = [s["volatility"] for s in stocks]
     values = [s["return"] for s in stocks]
@@ -88,7 +117,7 @@ def knapsack_recursive(stocks, capacity):
 
     return max_value, selected
 
-def measure_time(func, *args):
+def ukurWaktu(func, *args):
     start = time.perf_counter()
     result = func(*args)
     elapsed = time.perf_counter() - start

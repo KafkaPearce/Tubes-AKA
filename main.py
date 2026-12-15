@@ -4,14 +4,10 @@ import os
 import sys
 import time
 
-import kagglehub
-
 TRADING_DAYS = 252
-MAX_STOCKS = 1000
-
 
 def getDatasetPath():
-    return kagglehub.dataset_download("jacksoncrow/stock-market-dataset")
+    return os.path.join(os.path.dirname(__file__), "datasets")
 
 
 def calculate_metrics(price_file):
@@ -31,7 +27,7 @@ def calculate_metrics(price_file):
     return round(volatility, 2), round(annual_return, 2)
 
 
-def loadDataset(limit=MAX_STOCKS):
+def loadDataset(limit=None):
     path = getDatasetPath()
     stocks = []
     with open(os.path.join(path, "symbols_valid_meta.csv"), newline="", encoding="utf-8") as f:
@@ -50,7 +46,7 @@ def loadDataset(limit=MAX_STOCKS):
                 "volatility": metrics[0],
                 "return": metrics[1],
             })
-            if len(stocks) >= limit:
+            if limit is not None and len(stocks) >= limit:
                 break
     return stocks
 
@@ -61,7 +57,6 @@ def iteratif(stocks, capacity):
 
     W = int(round(capacity * 100))
     w_int = [int(round(w * 100)) for w in weights]
-
     dp = [[0] * (W + 1) for _ in range(n + 1)]
     for i in range(1, n + 1):
         for w in range(W + 1):
@@ -81,6 +76,19 @@ def iteratif(stocks, capacity):
 
     return dp[n][W], selected
 
+def rec(i, w, w_int, values, memo):
+    if i == 0 or w <= 0:
+        return 0
+    if (i, w) in memo:
+        return memo[(i, w)]
+    if w_int[i - 1] <= w:
+        memo[(i, w)] = max(rec(i - 1, w, w_int, values, memo),
+                           rec(i - 1, w - w_int[i - 1], w_int, values, memo) + values[i - 1])
+    else:
+        memo[(i, w)] = rec(i - 1, w, w_int, values, memo)
+    return memo[(i, w)]
+
+
 def rekursif(stocks, capacity):
     n = len(stocks)
     weights = [s["volatility"] for s in stocks]
@@ -91,26 +99,14 @@ def rekursif(stocks, capacity):
 
     memo = {}
 
-    def rec(i, w):
-        if i == 0 or w == 0:
-            return 0
-        if (i, w) in memo:
-            return memo[(i, w)]
-        if w_int[i - 1] <= w:
-            memo[(i, w)] = max(rec(i - 1, w),
-                               rec(i - 1, w - w_int[i - 1]) + values[i - 1])
-        else:
-            memo[(i, w)] = rec(i - 1, w)
-        return memo[(i, w)]
-
     sys.setrecursionlimit(max(sys.getrecursionlimit(), n * 4 + 1000))
 
-    max_value = rec(n, W)
+    max_value = rec(n, W, w_int, values, memo)
 
     selected = []
     w = W
     for i in range(n, 0, -1):
-        if rec(i, w) != rec(i - 1, w):
+        if rec(i, w, w_int, values, memo) != rec(i - 1, w, w_int, values, memo):
             selected.append(i - 1)
             w -= w_int[i - 1]
     selected.reverse()
